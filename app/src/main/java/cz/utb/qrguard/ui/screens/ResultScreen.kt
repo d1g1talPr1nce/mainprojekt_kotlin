@@ -14,11 +14,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -26,7 +30,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -50,7 +59,9 @@ import java.util.Locale
 fun ResultScreen(
     uiState: ScanUiState,
     onBack: () -> Unit,
-    onOpenInBrowser: () -> Unit,
+    onOpenInBrowser: (url: String) -> Unit,
+    onCopyLink: (url: String) -> Unit,
+    onShareLink: (url: String) -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -77,6 +88,8 @@ fun ResultScreen(
                 ResultContent(
                     result = uiState.result,
                     onOpenInBrowser = onOpenInBrowser,
+                    onCopyLink = onCopyLink,
+                    onShareLink = onShareLink,
                     onSave = onSave
                 )
         }
@@ -166,9 +179,13 @@ private fun ResultHeader(onBack: () -> Unit) {
 @Composable
 private fun ResultContent(
     result: ScanResult,
-    onOpenInBrowser: () -> Unit,
+    onOpenInBrowser: (url: String) -> Unit,
+    onCopyLink: (url: String) -> Unit,
+    onShareLink: (url: String) -> Unit,
     onSave: () -> Unit
 ) {
+    var showOpenWarningDialog by rememberSaveable(result.fullUrl) { mutableStateOf(false) }
+
     // Doména a celý odkaz
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
@@ -209,9 +226,15 @@ private fun ResultContent(
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 
-    // Akce – odkaz se otevře až po stisknutí tlačítka
+    // Akce – odkaz se otevře až po stisknutí tlačítka (s varovným dialogem při upozorněních)
     Button(
-        onClick = onOpenInBrowser,
+        onClick = {
+            if (result.warnings.isNotEmpty()) {
+                showOpenWarningDialog = true
+            } else {
+                onOpenInBrowser(result.fullUrl)
+            }
+        },
         modifier = Modifier.fillMaxWidth()
     ) {
         Icon(
@@ -222,6 +245,37 @@ private fun ResultContent(
         Spacer(Modifier.width(8.dp))
         Text("Otevřít v prohlížeči")
     }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        OutlinedButton(
+            onClick = { onCopyLink(result.fullUrl) },
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.ContentCopy,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text("Kopírovat")
+        }
+        OutlinedButton(
+            onClick = { onShareLink(result.fullUrl) },
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Share,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text("Sdílet")
+        }
+    }
+
     OutlinedButton(
         onClick = onSave,
         modifier = Modifier.fillMaxWidth()
@@ -234,6 +288,67 @@ private fun ResultContent(
         Spacer(Modifier.width(8.dp))
         Text("Uložit do historie")
     }
+
+    if (showOpenWarningDialog) {
+        ConfirmOpenWarningDialog(
+            result = result,
+            onConfirm = {
+                showOpenWarningDialog = false
+                onOpenInBrowser(result.fullUrl)
+            },
+            onDismiss = { showOpenWarningDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun ConfirmOpenWarningDialog(
+    result: ScanResult,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Filled.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error
+            )
+        },
+        title = { Text("Opravdu otevřít odkaz?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Odkaz má ${result.warnings.size} upozornění. Opravdu ho chcete otevřít?")
+                Text(
+                    text = "Doména: ${result.domain}",
+                    fontWeight = FontWeight.Bold
+                )
+                result.warnings.forEach { warning ->
+                    Text(
+                        text = "• ${warning.label}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                )
+            ) {
+                Text("Přesto otevřít")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Zrušit")
+            }
+        }
+    )
 }
 
 @Composable
@@ -341,6 +456,8 @@ private fun ResultScreenWarningsPreview() {
             uiState = ScanUiState.Success(previewWithWarnings),
             onBack = {},
             onOpenInBrowser = {},
+            onCopyLink = {},
+            onShareLink = {},
             onSave = {}
         )
     }
@@ -354,6 +471,8 @@ private fun ResultScreenNoWarningsPreview() {
             uiState = ScanUiState.Success(previewWithoutWarnings),
             onBack = {},
             onOpenInBrowser = {},
+            onCopyLink = {},
+            onShareLink = {},
             onSave = {}
         )
     }
@@ -367,6 +486,8 @@ private fun ResultScreenEmptyPreview() {
             uiState = ScanUiState.Idle,
             onBack = {},
             onOpenInBrowser = {},
+            onCopyLink = {},
+            onShareLink = {},
             onSave = {}
         )
     }
@@ -380,7 +501,21 @@ private fun ResultScreenNotWebLinkPreview() {
             uiState = ScanUiState.NotWebLink("WIFI:S:MojeSit;T:WPA;P:tajneheslo;;"),
             onBack = {},
             onOpenInBrowser = {},
+            onCopyLink = {},
+            onShareLink = {},
             onSave = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Dialog před otevřením")
+@Composable
+private fun ConfirmOpenWarningDialogPreview() {
+    QRGuardTheme {
+        ConfirmOpenWarningDialog(
+            result = previewWithWarnings,
+            onConfirm = {},
+            onDismiss = {}
         )
     }
 }

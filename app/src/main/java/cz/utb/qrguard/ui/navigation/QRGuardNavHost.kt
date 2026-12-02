@@ -9,11 +9,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -26,7 +31,11 @@ import androidx.navigation.compose.rememberNavController
 import cz.utb.qrguard.ui.screens.HistoryScreen
 import cz.utb.qrguard.ui.screens.ResultScreen
 import cz.utb.qrguard.ui.screens.ScannerScreen
+import cz.utb.qrguard.ui.util.copyUrlToClipboard
+import cz.utb.qrguard.ui.util.openUrlInBrowser
+import cz.utb.qrguard.ui.util.shareUrl
 import cz.utb.qrguard.ui.viewmodel.ScanViewModel
+import kotlinx.coroutines.launch
 
 // Položky dolní navigační lišty (Výsledek není hlavní obrazovka,
 // otevírá se ze skeneru nebo z historie).
@@ -45,8 +54,20 @@ fun QRGuardApp(navController: NavHostController = rememberNavController()) {
     val scanViewModel: ScanViewModel = viewModel()
     val scanUiState by scanViewModel.uiState.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+
+    fun showMessage(message: String) {
+        coroutineScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = { QRGuardBottomBar(navController) }
     ) { innerPadding ->
         NavHost(
@@ -63,11 +84,24 @@ fun QRGuardApp(navController: NavHostController = rememberNavController()) {
                 )
             }
             composable(Screen.Result.route) {
-                // Akce tlačítek (otevření, uložení) se napojí v dalších krocích.
                 ResultScreen(
                     uiState = scanUiState,
                     onBack = { navController.popBackStack() },
-                    onOpenInBrowser = {},
+                    onOpenInBrowser = { url ->
+                        if (!openUrlInBrowser(context, url)) {
+                            showMessage("V zařízení nebyl nalezen žádný prohlížeč.")
+                        }
+                    },
+                    onCopyLink = { url ->
+                        copyUrlToClipboard(context, url)
+                        showMessage("Odkaz zkopírován do schránky.")
+                    },
+                    onShareLink = { url ->
+                        if (!shareUrl(context, url)) {
+                            showMessage("Odkaz se nepodařilo sdílet.")
+                        }
+                    },
+                    // Uložení do historie se napojí po přidání Room databáze.
                     onSave = {}
                 )
             }
