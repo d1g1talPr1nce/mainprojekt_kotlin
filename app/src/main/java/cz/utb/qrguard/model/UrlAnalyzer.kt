@@ -105,6 +105,6 @@ object UrlAnalyzer {
     }
 
     // Předpona www. na typ domény nic nemění, pro porovnání se seznamem ji odřízneme.
-     fun isUrlShortener(domain: String): Boolean =
+    fun isUrlShortener(domain: String): Boolean =
         domain.removePrefix("www.") in urlShorteners
 }

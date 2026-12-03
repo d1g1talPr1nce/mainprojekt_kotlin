@@ -99,6 +99,43 @@ class ShortLinkExpanderTest {
     }
 
     @Test
+    fun `zpetne lomitko pred zavinacem neposle pozadavek na cizi server`() {
+        // UrlAnalyzer vidí bit.ly, java.net.URL by mohl vidět utocnik.example – parsery se neshodnou.
+        val fetcher = FakeFetcher(emptyMap())
+
+        val result = runBlocking { expander(fetcher).expand("https://bit.ly\\@utocnik.example/trap") }
+
+        assertEquals(ExpansionResult.InvalidTarget("https://bit.ly\\@utocnik.example/trap"), result)
+        assertEquals(emptyList<String>(), fetcher.requested)
+    }
+
+    @Test
+    fun `prihlasovaci udaje u zkracovace se neodesilaji`() {
+        val fetcher = FakeFetcher(emptyMap())
+
+        val result = runBlocking { expander(fetcher).expand("https://uzivatel:heslo@bit.ly/abc") }
+
+        assertEquals(true, result is ExpansionResult.InvalidTarget)
+        assertEquals(emptyList<String>(), fetcher.requested)
+    }
+
+    @Test
+    fun `http zkracovac se dotazuje pres https`() {
+        val fetcher = FakeFetcher(mapOf("https://bit.ly/abc" to redirect("https://example.com/")))
+
+        val result = runBlocking { expander(fetcher).expand("http://bit.ly/abc") }
+
+        assertEquals(listOf("https://bit.ly/abc"), fetcher.requested)
+        assertEquals(
+            ExpansionResult.Expanded(
+                finalUrl = "https://example.com/",
+                chain = listOf("http://bit.ly/abc", "https://example.com/")
+            ),
+            result
+        )
+    }
+
+    @Test
     fun `odkaz bez zkracovace se nerozbaluje a nic se neposila`() {
         val fetcher = FakeFetcher(emptyMap())
 

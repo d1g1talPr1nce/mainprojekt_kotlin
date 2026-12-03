@@ -2,7 +2,9 @@ package cz.utb.qrguard.network
 
 import cz.utb.qrguard.model.UrlAnalyzer
 import java.io.IOException
+import java.net.MalformedURLException
 import java.net.URI
+import java.net.URL
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -51,8 +53,13 @@ class RedirectingShortLinkExpander(
                 return ExpansionResult.TooManyRedirects(chain.toList())
             }
 
+            // Adresu pro síť sestavíme sami a jen tehdy, když se na zkracovači shodne
+            // i java.net.URL, který pak použije HttpURLConnection.
+            val requestUrl = shortenerRequestUrl(current, domain)
+                ?: return ExpansionResult.InvalidTarget(current)
+
             val hop = try {
-                fetcher.fetch(current)
+                fetcher.fetch(requestUrl)
             } catch (exception: IOException) {
                 return ExpansionResult.NetworkError(
                     exception.message ?: exception.javaClass.simpleName
@@ -68,6 +75,23 @@ class RedirectingShortLinkExpander(
                 ?: return ExpansionResult.InvalidTarget(location)
             chain += current
         }
+    }
+
+    // UrlAnalyzer čte adresu jako prohlížeč (WHATWG), HttpURLConnection ale přes java.net.URL,
+    // který s \ a @ zachází jinak – podle verze buď vyhodí výjimku, nebo určí jiného hostitele:
+    //   https://bit.ly\@utocnik.example/trap  ->  UrlAnalyzer: bit.ly, java.net.URL: utocnik.example
+    // Požadavek proto pošleme jen tehdy, když se oba parsery shodnou, a jen přes https
+    // (Android od verze 9 nešifrované http:// ve výchozím stavu blokuje).
+    private fun shortenerRequestUrl(url: String, domain: String): String? {
+        val parsed = try {
+            URL(url)
+        } catch (_: MalformedURLException) {
+            return null
+        }
+        if (parsed.userInfo != null) return null
+        if (parsed.host.lowercase() != domain) return null
+        if (parsed.port != -1 && parsed.port != parsed.defaultPort) return null
+        return "https://$domain${parsed.file}"
     }
 
     // Hlavička Location může být i relativní ("/abc") – doplníme ji podle aktuální adresy.
