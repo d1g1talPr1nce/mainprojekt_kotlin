@@ -40,6 +40,10 @@ object UrlAnalyzer {
         return ScanResult(fullUrl = url, domain = domain, warnings = warnings)
     }
 
+    // Doména webového odkazu (http/https), nebo null, pokud text webový odkaz není.
+    // Používá ji rozbalování zkracovačů, aby doménu určovalo stejně jako kontrola pravidel.
+    fun domainOf(url: String): String? = analyze(url)?.domain
+
     // Doména je část za "://" až k prvnímu /, \, ? nebo #.
     // Zpětné lomítko bere prohlížeč u http/https stejně jako lomítko (standard WHATWG URL),
     // proto musí ukončit doménu i tady – jinak by https://podvod.cz\@banka.cz ukázal
@@ -101,6 +105,6 @@ object UrlAnalyzer {
     }
 
     // Předpona www. na typ domény nic nemění, pro porovnání se seznamem ji odřízneme.
-    private fun isUrlShortener(domain: String): Boolean =
+     fun isUrlShortener(domain: String): Boolean =
         domain.removePrefix("www.") in urlShorteners
 }
