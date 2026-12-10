@@ -69,9 +69,11 @@ SAFE_BROWSING_API_KEY=tvuj_klic
 ```
 
 Build ho předá do `BuildConfig.SAFE_BROWSING_API_KEY`. Bez klíče aplikace funguje dál,
-jen online ověření ohlásí chybu.
+jen online ověření ohlásí, že není nastavené. Po změně klíče je potřeba projekt znovu
+sestavit (Build → Rebuild Project).
 
-> Online kontroly se teprve připravují, klíč zatím není potřeba.
+Klíč se posílá v hlavičce `X-Goog-Api-Key`, ne v adrese požadavku. V Google Cloud Console
+ho omez jen na Safe Browsing API.
 
 ## Architektura
 
