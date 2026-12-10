@@ -1,6 +1,7 @@
 package cz.utb.qrguard.network
 
 import java.io.IOException
+import java.net.UnknownHostException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -175,5 +176,14 @@ class ShortLinkExpanderTest {
         val result = runBlocking { expander(fetcher).expand("https://bit.ly/abc") }
 
         assertEquals(ExpansionResult.NetworkError("Bez připojení"), result)
+    }
+
+    @Test
+    fun `neprelozitelna adresa znamena bez internetu`() {
+        val fetcher = RedirectFetcher { throw UnknownHostException("bit.ly") }
+
+        val result = runBlocking { expander(fetcher).expand("https://bit.ly/abc") }
+
+        assertEquals(ExpansionResult.NoInternet, result)
     }
 }
