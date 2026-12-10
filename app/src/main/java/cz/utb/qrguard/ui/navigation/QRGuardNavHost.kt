@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -28,13 +29,19 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import cz.utb.qrguard.data.QRGuardDatabase
+import cz.utb.qrguard.data.RoomHistoryRepository
+import cz.utb.qrguard.data.SharedPreferencesSettingsRepository
 import cz.utb.qrguard.ui.screens.HistoryScreen
 import cz.utb.qrguard.ui.screens.ResultScreen
+import cz.utb.qrguard.ui.screens.SAFE_BROWSING_ADVISORY_URL
 import cz.utb.qrguard.ui.screens.ScannerScreen
+import cz.utb.qrguard.ui.screens.SettingsScreen
 import cz.utb.qrguard.ui.util.copyUrlToClipboard
 import cz.utb.qrguard.ui.util.openUrlInBrowser
 import cz.utb.qrguard.ui.util.shareUrl
 import cz.utb.qrguard.ui.viewmodel.ScanViewModel
+import cz.utb.qrguard.ui.viewmodel.SettingsViewModel
 import kotlinx.coroutines.launch
 
 // Položky dolní navigační lišty (Výsledek není hlavní obrazovka,
@@ -43,18 +50,35 @@ private data class BottomNavItem(val screen: Screen, val icon: ImageVector)
 
 private val bottomNavItems = listOf(
     BottomNavItem(Screen.Scanner, Icons.Filled.QrCodeScanner),
-    BottomNavItem(Screen.History, Icons.Filled.History)
+    BottomNavItem(Screen.History, Icons.Filled.History),
+    BottomNavItem(Screen.Settings, Icons.Filled.Settings)
 )
 
-// Kořenová komponenta aplikace – Scaffold s dolní lištou a NavHost se třemi obrazovkami.
+// Kořenová komponenta aplikace – Scaffold s dolní lištou a NavHost se čtyřmi obrazovkami.
 @Composable
 fun QRGuardApp(navController: NavHostController = rememberNavController()) {
-    // ViewModel vytvořený mimo NavHost je společný pro všechny obrazovky
-    // (patří k aktivitě), takže Výsledek vidí to, co načetl Skener.
-    val scanViewModel: ScanViewModel = viewModel()
-    val scanUiState by scanViewModel.uiState.collectAsStateWithLifecycle()
-
     val context = LocalContext.current
+    val appContext = context.applicationContext
+
+    val settingsRepository = remember(appContext) {
+        SharedPreferencesSettingsRepository(appContext)
+    }
+    val historyRepository = remember(appContext) {
+        RoomHistoryRepository(QRGuardDatabase.getInstance(appContext).scanHistoryDao())
+    }
+
+    // ViewModely vytvořené mimo NavHost jsou sdílené napříč obrazovkami.
+    val scanViewModel: ScanViewModel = viewModel(
+        factory = ScanViewModel.factory(settingsRepository)
+    )
+    val settingsViewModel: SettingsViewModel = viewModel(
+        factory = SettingsViewModel.factory(settingsRepository, historyRepository)
+    )
+
+    val scanUiState by scanViewModel.uiState.collectAsStateWithLifecycle()
+    val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
+    val isClearingHistory by settingsViewModel.isClearingHistory.collectAsStateWithLifecycle()
+
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
@@ -62,6 +86,12 @@ fun QRGuardApp(navController: NavHostController = rememberNavController()) {
         coroutineScope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    fun openUrlWithFeedback(url: String) {
+        if (!openUrlInBrowser(context, url)) {
+            showMessage("V zařízení nebyl nalezen žádný prohlížeč.")
         }
     }
 
@@ -86,12 +116,10 @@ fun QRGuardApp(navController: NavHostController = rememberNavController()) {
             composable(Screen.Result.route) {
                 ResultScreen(
                     uiState = scanUiState,
+                    onlineChecksEnabled = settings.onlineChecksEnabled,
+                    safeBrowsingConsentGranted = settings.safeBrowsingConsentGranted,
                     onBack = { navController.popBackStack() },
-                    onOpenInBrowser = { url ->
-                        if (!openUrlInBrowser(context, url)) {
-                            showMessage("V zařízení nebyl nalezen žádný prohlížeč.")
-                        }
-                    },
+                    onOpenInBrowser = ::openUrlWithFeedback,
                     onCopyLink = { url ->
                         copyUrlToClipboard(context, url)
                         showMessage("Odkaz zkopírován do schránky.")
@@ -101,13 +129,34 @@ fun QRGuardApp(navController: NavHostController = rememberNavController()) {
                             showMessage("Odkaz se nepodařilo sdílet.")
                         }
                     },
-                    // Uložení do historie se napojí po přidání Room databáze.
-                    onSave = {}
+                    // Uložení do historie se napojí v dalším kroku společně s detailem z historie.
+                    onSave = {},
+                    onExpandShortLink = { scanViewModel.expandShortLink() },
+                    onCheckSafeBrowsing = { scanViewModel.checkSafeBrowsing() },
+                    onGrantConsentAndCheckSafeBrowsing = {
+                        scanViewModel.grantConsentAndCheckSafeBrowsing()
+                    }
                 )
             }
             composable(Screen.History.route) {
                 HistoryScreen(
                     onOpenResult = { navController.navigate(Screen.Result.route) }
+                )
+            }
+            composable(Screen.Settings.route) {
+                SettingsScreen(
+                    settings = settings,
+                    isClearingHistory = isClearingHistory,
+                    onOnlineChecksEnabledChange = settingsViewModel::setOnlineChecksEnabled,
+                    onSafeBrowsingConsentChange = settingsViewModel::setSafeBrowsingConsentGranted,
+                    onOpenSafeBrowsingAdvisory = {
+                        openUrlWithFeedback(SAFE_BROWSING_ADVISORY_URL)
+                    },
+                    onClearHistory = {
+                        settingsViewModel.clearAllHistory {
+                            showMessage("Celá historie byla smazána.")
+                        }
+                    }
                 )
             }
         }

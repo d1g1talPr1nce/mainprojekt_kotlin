@@ -1,25 +1,191 @@
 package cz.utb.qrguard.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import cz.utb.qrguard.data.SettingsRepository
 import cz.utb.qrguard.model.UrlAnalyzer
+import cz.utb.qrguard.network.ExpansionResult
+import cz.utb.qrguard.network.RedirectingShortLinkExpander
+import cz.utb.qrguard.network.SafeBrowsingChecker
+import cz.utb.qrguard.network.SafetyVerdict
+import cz.utb.qrguard.network.ShortLinkExpander
+import cz.utb.qrguard.network.UnconfiguredSafeBrowsingChecker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 // Sdílený ViewModel pro Skener a Výsledek. Obrazovky z něj jen čtou stav
 // a hlásí události – samy nevyhodnocují odkaz ani nepracují s daty.
-class ScanViewModel : ViewModel() {
+class ScanViewModel(
+    private val settingsRepository: SettingsRepository,
+    private val shortLinkExpander: ShortLinkExpander = RedirectingShortLinkExpander(),
+    private val safeBrowsingChecker: SafeBrowsingChecker = UnconfiguredSafeBrowsingChecker()
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow<ScanUiState>(ScanUiState.Idle)
     val uiState: StateFlow<ScanUiState> = _uiState.asStateFlow()
 
-    // Zavolá Skener po načtení QR kódu.
+    // Zavolá Skener po načtení QR kódu. Nikdy nespouští síťové kontroly automaticky.
     fun onQrCodeScanned(rawValue: String) {
         val result = UrlAnalyzer.analyze(rawValue)
         _uiState.value = if (result != null) {
             ScanUiState.Success(result)
         } else {
             ScanUiState.NotWebLink(rawValue)
+        }
+    }
+
+    // Ruční rozbalení zkráceného odkazu po stisku tlačítka.
+    fun expandShortLink() {
+        if (!settingsRepository.settings.value.onlineChecksEnabled) return
+        val current = _uiState.value as? ScanUiState.Success ?: return
+        if (current.expansionState is ExpansionUiState.Loading) return
+
+        val scannedUrl = current.result.fullUrl
+        _uiState.value = current.copy(expansionState = ExpansionUiState.Loading)
+
+        viewModelScope.launch {
+            val expansion = shortLinkExpander.expand(scannedUrl)
+            val latest = _uiState.value as? ScanUiState.Success ?: return@launch
+            if (latest.result.fullUrl != scannedUrl) return@launch
+
+            _uiState.value = when (expansion) {
+                is ExpansionResult.Expanded -> {
+                    val targetResult = UrlAnalyzer.analyze(expansion.finalUrl)
+                    if (targetResult != null) {
+                        // Po rozbalení vynulujeme Safe Browsing stav, aby šlo nově ověřit cílovou adresu.
+                        latest.copy(
+                            expansionState = ExpansionUiState.Expanded(targetResult, expansion.chain),
+                            safeBrowsingState = SafeBrowsingUiState.Idle
+                        )
+                    } else {
+                        latest.copy(
+                            expansionState = ExpansionUiState.Error(
+                                "Rozbalený cíl není platný webový odkaz."
+                            )
+                        )
+                    }
+                }
+
+                ExpansionResult.NotShortLink ->
+                    latest.copy(
+                        expansionState = ExpansionUiState.Error(
+                            "Tento odkaz nevede přes známý zkracovač."
+                        )
+                    )
+
+                is ExpansionResult.NoRedirect ->
+                    latest.copy(
+                        expansionState = ExpansionUiState.Error(
+                            "Zkracovač nepřesměroval (HTTP ${expansion.statusCode}). Odkaz pravděpodobně neexistuje."
+                        )
+                    )
+
+                is ExpansionResult.TooManyRedirects ->
+                    latest.copy(
+                        expansionState = ExpansionUiState.Error(
+                            "Odkaz má příliš mnoho přesměrování (pravděpodobně smyčka)."
+                        )
+                    )
+
+                is ExpansionResult.InvalidTarget ->
+                    latest.copy(
+                        expansionState = ExpansionUiState.Error(
+                            "Přesměrování vede na neplatný nebo newebový cíl."
+                        )
+                    )
+
+                is ExpansionResult.NetworkError ->
+                    latest.copy(
+                        expansionState = if (looksLikeNoInternet(expansion.message)) {
+                            ExpansionUiState.NoInternet
+                        } else {
+                            ExpansionUiState.Error(
+                                "Nepodařilo se rozbalit odkaz. Zkontrolujte připojení a zkuste to znovu."
+                            )
+                        }
+                    )
+            }
+        }
+    }
+
+    // Ruční ověření přes Google Safe Browsing (vyžaduje povolené online kontroly a souhlas).
+    fun checkSafeBrowsing() {
+        val currentSettings = settingsRepository.settings.value
+        if (!currentSettings.onlineChecksEnabled || !currentSettings.safeBrowsingConsentGranted) return
+
+        val current = _uiState.value as? ScanUiState.Success ?: return
+        if (current.safeBrowsingState is SafeBrowsingUiState.Loading) return
+
+        val scannedUrl = current.result.fullUrl
+        // Pokud už byl zkracovač rozbalený, ověříme rovnou skutečnou cílovou adresu.
+        val urlToCheck = (current.expansionState as? ExpansionUiState.Expanded)
+            ?.targetResult?.fullUrl ?: scannedUrl
+
+        _uiState.value = current.copy(safeBrowsingState = SafeBrowsingUiState.Loading)
+
+        viewModelScope.launch {
+            val verdict = safeBrowsingChecker.check(urlToCheck)
+            val latest = _uiState.value as? ScanUiState.Success ?: return@launch
+            if (latest.result.fullUrl != scannedUrl) return@launch
+
+            val nextSafeBrowsingState = when (verdict) {
+                SafetyVerdict.NoThreatsFound ->
+                    SafeBrowsingUiState.NoThreatsFound(urlToCheck)
+
+                is SafetyVerdict.ThreatsFound ->
+                    SafeBrowsingUiState.ThreatsFound(urlToCheck, verdict.threatTypes)
+
+                SafetyVerdict.NotConfigured ->
+                    SafeBrowsingUiState.NotConfigured
+
+                SafetyVerdict.NoInternet ->
+                    SafeBrowsingUiState.NoInternet
+
+                is SafetyVerdict.Error ->
+                    SafeBrowsingUiState.Error(verdict.message)
+            }
+
+            _uiState.value = latest.copy(safeBrowsingState = nextSafeBrowsingState)
+        }
+    }
+
+    fun grantConsentAndCheckSafeBrowsing() {
+        settingsRepository.setSafeBrowsingConsentGranted(true)
+        checkSafeBrowsing()
+    }
+
+    private fun looksLikeNoInternet(message: String): Boolean {
+        val lower = message.lowercase()
+        return listOf(
+            "unable to resolve host",
+            "no address associated",
+            "network is unreachable",
+            "bez připojení",
+            "enetunreach",
+            "unknownhost"
+        ).any { it in lower }
+    }
+
+    companion object {
+        fun factory(
+            settingsRepository: SettingsRepository,
+            shortLinkExpander: ShortLinkExpander = RedirectingShortLinkExpander(),
+            safeBrowsingChecker: SafeBrowsingChecker = UnconfiguredSafeBrowsingChecker()
+        ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                if (modelClass.isAssignableFrom(ScanViewModel::class.java)) {
+                    return ScanViewModel(
+                        settingsRepository = settingsRepository,
+                        shortLinkExpander = shortLinkExpander,
+                        safeBrowsingChecker = safeBrowsingChecker
+                    ) as T
+                }
+                throw IllegalArgumentException("Neznámý ViewModel: ${modelClass.name}")
+            }
         }
     }
 }
