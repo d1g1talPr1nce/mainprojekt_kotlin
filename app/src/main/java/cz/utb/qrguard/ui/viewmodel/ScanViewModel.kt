@@ -3,7 +3,9 @@ package cz.utb.qrguard.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import cz.utb.qrguard.data.HistoryRepository
 import cz.utb.qrguard.data.SettingsRepository
+import cz.utb.qrguard.model.ScanResult
 import cz.utb.qrguard.model.UrlAnalyzer
 import cz.utb.qrguard.network.ExpansionResult
 import cz.utb.qrguard.network.RedirectingShortLinkExpander
@@ -20,6 +22,7 @@ import kotlinx.coroutines.launch
 // a hlásí události – samy nevyhodnocují odkaz ani nepracují s daty.
 class ScanViewModel(
     private val settingsRepository: SettingsRepository,
+    private val historyRepository: HistoryRepository,
     private val shortLinkExpander: ShortLinkExpander = RedirectingShortLinkExpander(),
     private val safeBrowsingChecker: SafeBrowsingChecker = UnconfiguredSafeBrowsingChecker()
 ) : ViewModel() {
@@ -34,6 +37,27 @@ class ScanViewModel(
             ScanUiState.Success(result)
         } else {
             ScanUiState.NotWebLink(rawValue)
+        }
+    }
+
+    // Zobrazí kontrolu uloženou v historii. Je už uložená, proto isSaved = true.
+    // Online kontroly se nepřenáší – uživatel je může spustit znovu tlačítkem.
+    fun showSavedResult(result: ScanResult) {
+        _uiState.value = ScanUiState.Success(result = result, isSaved = true)
+    }
+
+    // Uloží aktuální kontrolu do historie po stisku tlačítka „Uložit do historie“.
+    // Druhé stisknutí nic neudělá, aby v historii nevznikly duplicity.
+    fun saveCurrentResult(onSaved: () -> Unit = {}) {
+        val current = _uiState.value as? ScanUiState.Success ?: return
+        if (current.isSaved) return
+
+        // Stav nastavíme hned, aby rychlé dvojité klepnutí neuložilo kontrolu dvakrát.
+        _uiState.value = current.copy(isSaved = true)
+
+        viewModelScope.launch {
+            historyRepository.save(current.result)
+            onSaved()
         }
     }
 
@@ -159,6 +183,7 @@ class ScanViewModel(
     companion object {
         fun factory(
             settingsRepository: SettingsRepository,
+            historyRepository: HistoryRepository,
             shortLinkExpander: ShortLinkExpander = RedirectingShortLinkExpander(),
             safeBrowsingChecker: SafeBrowsingChecker = UnconfiguredSafeBrowsingChecker()
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
@@ -167,6 +192,7 @@ class ScanViewModel(
                 if (modelClass.isAssignableFrom(ScanViewModel::class.java)) {
                     return ScanViewModel(
                         settingsRepository = settingsRepository,
+                        historyRepository = historyRepository,
                         shortLinkExpander = shortLinkExpander,
                         safeBrowsingChecker = safeBrowsingChecker
                     ) as T

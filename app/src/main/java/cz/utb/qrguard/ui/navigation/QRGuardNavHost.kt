@@ -12,6 +12,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,6 +43,7 @@ import cz.utb.qrguard.ui.screens.SettingsScreen
 import cz.utb.qrguard.ui.util.copyUrlToClipboard
 import cz.utb.qrguard.ui.util.openUrlInBrowser
 import cz.utb.qrguard.ui.util.shareUrl
+import cz.utb.qrguard.ui.viewmodel.HistoryViewModel
 import cz.utb.qrguard.ui.viewmodel.ScanViewModel
 import cz.utb.qrguard.ui.viewmodel.SettingsViewModel
 import kotlinx.coroutines.launch
@@ -73,14 +75,19 @@ fun QRGuardApp(navController: NavHostController = rememberNavController()) {
     val scanViewModel: ScanViewModel = viewModel(
         factory = ScanViewModel.factory(
             settingsRepository = settingsRepository,
+            historyRepository = historyRepository,
             safeBrowsingChecker = GoogleSafeBrowsingChecker(BuildConfig.SAFE_BROWSING_API_KEY)
         )
+    )
+    val historyViewModel: HistoryViewModel = viewModel(
+        factory = HistoryViewModel.factory(historyRepository)
     )
     val settingsViewModel: SettingsViewModel = viewModel(
         factory = SettingsViewModel.factory(settingsRepository, historyRepository)
     )
 
     val scanUiState by scanViewModel.uiState.collectAsStateWithLifecycle()
+    val historyUiState by historyViewModel.uiState.collectAsStateWithLifecycle()
     val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
     val isClearingHistory by settingsViewModel.isClearingHistory.collectAsStateWithLifecycle()
 
@@ -91,6 +98,15 @@ fun QRGuardApp(navController: NavHostController = rememberNavController()) {
         coroutineScope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    // Zpráva s tlačítkem „Zpět“. onUndo se zavolá, jen když ho uživatel stiskne.
+    fun showMessageWithUndo(message: String, onUndo: () -> Unit) {
+        coroutineScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(message = message, actionLabel = "Zpět")
+            if (result == SnackbarResult.ActionPerformed) onUndo()
         }
     }
 
@@ -134,8 +150,11 @@ fun QRGuardApp(navController: NavHostController = rememberNavController()) {
                             showMessage("Odkaz se nepodařilo sdílet.")
                         }
                     },
-                    // Uložení do historie se napojí v dalším kroku společně s detailem z historie.
-                    onSave = {},
+                    onSave = {
+                        scanViewModel.saveCurrentResult {
+                            showMessage("Kontrola uložena do historie.")
+                        }
+                    },
                     onExpandShortLink = { scanViewModel.expandShortLink() },
                     onCheckSafeBrowsing = { scanViewModel.checkSafeBrowsing() },
                     onGrantConsentAndCheckSafeBrowsing = {
@@ -145,7 +164,17 @@ fun QRGuardApp(navController: NavHostController = rememberNavController()) {
             }
             composable(Screen.History.route) {
                 HistoryScreen(
-                    onOpenResult = { navController.navigate(Screen.Result.route) }
+                    uiState = historyUiState,
+                    onOpenResult = { result ->
+                        scanViewModel.showSavedResult(result)
+                        navController.navigate(Screen.Result.route)
+                    },
+                    onDelete = { result ->
+                        historyViewModel.delete(result)
+                        showMessageWithUndo("Kontrola ${result.domain} smazána.") {
+                            historyViewModel.restore(result)
+                        }
+                    }
                 )
             }
             composable(Screen.Settings.route) {

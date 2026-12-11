@@ -31,7 +31,9 @@ sealed interface ScanUiState {
     data class Success(
         val result: ScanResult,
         val expansionState: ExpansionUiState = ExpansionUiState.Idle,
-        val safeBrowsingState: SafeBrowsingUiState = SafeBrowsingUiState.Idle
+        val safeBrowsingState: SafeBrowsingUiState = SafeBrowsingUiState.Idle,
+        // true = kontrola už je v historii (uložená teď nebo otevřená z historie).
+        val isSaved: Boolean = false
     ) : ScanUiState
 
     // QR kód obsahoval něco jiného než webový odkaz (text, e-mail, Wi-Fi…).

@@ -16,9 +16,13 @@ class WarningsConverter {
     fun fromWarnings(warnings: List<WarningType>): String =
         warnings.joinToString(",") { it.name }
 
+    // Neznámou hodnotu (např. po přejmenování upozornění v nové verzi) přeskočíme.
+    // Jinak by valueOf() vyhodil výjimku a aplikace by při načtení historie spadla.
     @TypeConverter
     fun toWarnings(value: String): List<WarningType> =
-        if (value.isEmpty()) emptyList() else value.split(",").map { WarningType.valueOf(it) }
+        value.split(",")
+            .filter { it.isNotBlank() }
+            .mapNotNull { name -> WarningType.entries.firstOrNull { it.name == name } }
 }
 
 @Database(entities = [ScanResult::class], version = 1, exportSchema = false)

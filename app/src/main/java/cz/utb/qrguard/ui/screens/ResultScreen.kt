@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
@@ -311,15 +312,16 @@ private fun ResultContent(
 
     OutlinedButton(
         onClick = onSave,
+        enabled = !state.isSaved,
         modifier = Modifier.fillMaxWidth()
     ) {
         Icon(
-            imageVector = Icons.Filled.Save,
+            imageVector = if (state.isSaved) Icons.Filled.Check else Icons.Filled.Save,
             contentDescription = null,
             modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.width(8.dp))
-        Text("Uložit do historie")
+        Text(if (state.isSaved) "Uloženo v historii" else "Uložit do historie")
     }
 
     if (showOriginalOpenDialog) {

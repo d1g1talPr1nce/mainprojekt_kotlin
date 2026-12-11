@@ -21,6 +21,9 @@ do historie.
   přes potvrzovací dialog.
 - Zkopírovat odkaz do schránky a sdílet ho.
 - Zobrazit srozumitelnou zprávu, když QR kód webový odkaz neobsahuje.
+- Uložit kontrolu do historie tlačítkem na obrazovce Výsledek (každou jen jednou).
+- Zobrazit historii kontrol od nejnovější, otevřít z ní uloženou kontrolu
+  a smazat jednu kontrolu (s možností „Zpět“). Celou historii smaže obrazovka Nastavení.
 
 ## Rozšíření zadání
 
@@ -152,8 +155,10 @@ Každý úkol má vlastní větev a pull request. Před sloučením do `main` ho
 ## Použité knihovny
 
 CameraX, ML Kit Barcode Scanning, Jetpack Compose s Material 3, Navigation Compose,
-Room (+ KSP), Chrome Custom Tabs. Pro online kontroly přibude OkHttp
-a kotlinx.serialization, pro testy MockWebServer.
+Room (+ KSP), Chrome Custom Tabs. Online kontroly používají `HttpURLConnection`
+a `org.json` ze standardní knihovny Androidu – bez dalších závislostí.
+Testy: JUnit 4 a kotlinx-coroutines-test (ViewModely), síť v testech nahrazují falešné
+implementace rozhraní `JsonPoster` a `RedirectFetcher`.
 
 ## Snímky obrazovky
 
