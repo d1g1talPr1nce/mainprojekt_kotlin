@@ -72,8 +72,27 @@ Build ho předá do `BuildConfig.SAFE_BROWSING_API_KEY`. Bez klíče aplikace fu
 jen online ověření ohlásí, že není nastavené. Po změně klíče je potřeba projekt znovu
 sestavit (Build → Rebuild Project).
 
-Klíč se posílá v hlavičce `X-Goog-Api-Key`, ne v adrese požadavku. V Google Cloud Console
-ho omez jen na Safe Browsing API.
+Klíč se posílá v hlavičce `X-Goog-Api-Key`, ne v adrese požadavku.
+
+#### Klíč v aplikaci není tajný
+
+Hodnota z `BuildConfig` je v APK jako čitelný text, takže kdo má APK, klíč z něj vytáhne.
+`local.properties` chrání jen před tím, aby se klíč dostal do Gitu. Škodu z ukradeného klíče
+proto omezujeme v Google Cloud Console (APIs & Services → Credentials → náš klíč):
+
+1. **API restrictions → Restrict key → jen Safe Browsing API.** Klíč pak nejde použít
+   na jiné (placené) Google služby.
+2. **Kvóta** (APIs & Services → Safe Browsing API → Quotas): snížit denní limit dotazů na
+   hodnotu, která stačí pro testování. Zneužitý klíč pak nevyčerpá víc.
+
+*Application restrictions → Android apps* (balíček `cz.utb.qrguard` + SHA-1 certifikátu)
+záměrně nepoužíváme. Google ho ověřuje podle hlaviček `X-Android-Package` a `X-Android-Cert`,
+které posílají jeho knihovny; naše přímé HTTP volání je neposílá, takže by Google
+požadavky odmítl. Kdybychom je posílali ručně, nic by to nechránilo – název balíčku i otisk
+certifikátu jsou veřejně čitelné z APK a útočník je pošle taky.
+
+Skutečně tajný klíč by vyžadoval vlastní server, který dotaz na Google provede za aplikaci.
+To je mimo rozsah projektu (bez serveru a účtů).
 
 ## Architektura
 

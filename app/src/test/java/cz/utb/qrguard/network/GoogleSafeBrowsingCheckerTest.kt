@@ -1,6 +1,7 @@
 package cz.utb.qrguard.network
 
 import java.io.IOException
+import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import kotlinx.coroutines.Dispatchers
@@ -140,6 +141,13 @@ class GoogleSafeBrowsingCheckerTest {
         val poster = JsonPoster { _, _, _ -> throw UnknownHostException("safebrowsing.googleapis.com") }
 
         assertEquals(SafetyVerdict.NoInternet, check(poster))
+    }
+
+    @Test
+    fun `odmitnute spojeni neni bez internetu`() {
+        val poster = JsonPoster { _, _, _ -> throw ConnectException("Connection refused") }
+
+        assertTrue(check(poster) is SafetyVerdict.Error)
     }
 
     @Test

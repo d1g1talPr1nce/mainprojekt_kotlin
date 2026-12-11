@@ -1,6 +1,7 @@
 package cz.utb.qrguard.network
 
 import java.io.IOException
+import java.net.ConnectException
 import java.net.UnknownHostException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -185,5 +186,14 @@ class ShortLinkExpanderTest {
         val result = runBlocking { expander(fetcher).expand("https://bit.ly/abc") }
 
         assertEquals(ExpansionResult.NoInternet, result)
+    }
+
+    @Test
+    fun `odmitnute spojeni je sitova chyba a ne bez internetu`() {
+        val fetcher = RedirectFetcher { throw ConnectException("Connection refused") }
+
+        val result = runBlocking { expander(fetcher).expand("https://bit.ly/abc") }
+
+        assertEquals(ExpansionResult.NetworkError("Connection refused"), result)
     }
 }
