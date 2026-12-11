@@ -20,6 +20,9 @@ sealed interface ExpansionResult {
     // Přesměrování vede na něco, co není webový odkaz (např. javascript: nebo intent:).
     data class InvalidTarget(val location: String) : ExpansionResult
 
-    // Síťová chyba – bez internetu, vypršel časový limit, server neodpověděl.
+    // Zařízení není připojené k internetu (nelze přeložit adresu, síť nedostupná).
+    data object NoInternet : ExpansionResult
+
+    // Jiná síťová chyba – vypršel časový limit, server neodpověděl.
     data class NetworkError(val message: String) : ExpansionResult
 }

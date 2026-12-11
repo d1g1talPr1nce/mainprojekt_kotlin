@@ -61,6 +61,7 @@ class RedirectingShortLinkExpander(
             val hop = try {
                 fetcher.fetch(requestUrl)
             } catch (exception: IOException) {
+                if (exception.isNoConnection()) return ExpansionResult.NoInternet
                 return ExpansionResult.NetworkError(
                     exception.message ?: exception.javaClass.simpleName
                 )

@@ -97,15 +97,14 @@ class ScanViewModel(
                         )
                     )
 
+                ExpansionResult.NoInternet ->
+                    latest.copy(expansionState = ExpansionUiState.NoInternet)
+
                 is ExpansionResult.NetworkError ->
                     latest.copy(
-                        expansionState = if (looksLikeNoInternet(expansion.message)) {
-                            ExpansionUiState.NoInternet
-                        } else {
-                            ExpansionUiState.Error(
-                                "Nepodařilo se rozbalit odkaz. Zkontrolujte připojení a zkuste to znovu."
-                            )
-                        }
+                        expansionState = ExpansionUiState.Error(
+                            "Nepodařilo se rozbalit odkaz. Zkontrolujte připojení a zkuste to znovu."
+                        )
                     )
             }
         }
@@ -155,18 +154,6 @@ class ScanViewModel(
     fun grantConsentAndCheckSafeBrowsing() {
         settingsRepository.setSafeBrowsingConsentGranted(true)
         checkSafeBrowsing()
-    }
-
-    private fun looksLikeNoInternet(message: String): Boolean {
-        val lower = message.lowercase()
-        return listOf(
-            "unable to resolve host",
-            "no address associated",
-            "network is unreachable",
-            "bez připojení",
-            "enetunreach",
-            "unknownhost"
-        ).any { it in lower }
     }
 
     companion object {

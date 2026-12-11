@@ -29,9 +29,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import cz.utb.qrguard.BuildConfig
 import cz.utb.qrguard.data.QRGuardDatabase
 import cz.utb.qrguard.data.RoomHistoryRepository
 import cz.utb.qrguard.data.SharedPreferencesSettingsRepository
+import cz.utb.qrguard.network.GoogleSafeBrowsingChecker
 import cz.utb.qrguard.ui.screens.HistoryScreen
 import cz.utb.qrguard.ui.screens.ResultScreen
 import cz.utb.qrguard.ui.screens.SAFE_BROWSING_ADVISORY_URL
@@ -69,7 +71,10 @@ fun QRGuardApp(navController: NavHostController = rememberNavController()) {
 
     // ViewModely vytvořené mimo NavHost jsou sdílené napříč obrazovkami.
     val scanViewModel: ScanViewModel = viewModel(
-        factory = ScanViewModel.factory(settingsRepository)
+        factory = ScanViewModel.factory(
+            settingsRepository = settingsRepository,
+            safeBrowsingChecker = GoogleSafeBrowsingChecker(BuildConfig.SAFE_BROWSING_API_KEY)
+        )
     )
     val settingsViewModel: SettingsViewModel = viewModel(
         factory = SettingsViewModel.factory(settingsRepository, historyRepository)
