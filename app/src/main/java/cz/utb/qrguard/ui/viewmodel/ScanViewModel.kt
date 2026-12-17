@@ -61,6 +61,36 @@ class ScanViewModel(
         }
     }
 
+    // Označí aktuální kontrolu jako neuloženou, pokud byla smazána z historie.
+    fun onHistoryItemDeleted(deleted: ScanResult) {
+        val current = _uiState.value as? ScanUiState.Success ?: return
+        if (!current.isSaved) return
+        val matchesById = deleted.id != 0L && current.result.id == deleted.id
+        val matchesByContent =
+            current.result.fullUrl == deleted.fullUrl && current.result.timestamp == deleted.timestamp
+        if (matchesById || matchesByContent) {
+            _uiState.value = current.copy(isSaved = false)
+        }
+    }
+
+    // Vrátí příznak uložení zpět, pokud uživatel v Historii klikl na „Zpět“ (Undo).
+    fun onHistoryItemRestored(restored: ScanResult) {
+        val current = _uiState.value as? ScanUiState.Success ?: return
+        val matchesByContent =
+            current.result.fullUrl == restored.fullUrl && current.result.timestamp == restored.timestamp
+        if (matchesByContent) {
+            _uiState.value = current.copy(isSaved = true)
+        }
+    }
+
+    // Po smazání celé historie v Nastavení není žádný zobrazený výsledek uložený.
+    fun onHistoryCleared() {
+        val current = _uiState.value as? ScanUiState.Success ?: return
+        if (current.isSaved) {
+            _uiState.value = current.copy(isSaved = false)
+        }
+    }
+
     // Ruční rozbalení zkráceného odkazu po stisku tlačítka.
     fun expandShortLink() {
         if (!settingsRepository.settings.value.onlineChecksEnabled) return

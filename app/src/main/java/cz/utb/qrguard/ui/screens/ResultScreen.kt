@@ -1,5 +1,6 @@
 package cz.utb.qrguard.ui.screens
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -53,18 +54,17 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import cz.utb.qrguard.model.ScanResult
 import cz.utb.qrguard.model.WarningType
 import cz.utb.qrguard.ui.theme.QRGuardTheme
+import cz.utb.qrguard.ui.util.formatScanTimestamp
 import cz.utb.qrguard.ui.viewmodel.ExpansionUiState
 import cz.utb.qrguard.ui.viewmodel.SafeBrowsingUiState
 import cz.utb.qrguard.ui.viewmodel.ScanUiState
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 const val SAFE_BROWSING_ADVISORY_URL = "https://developers.google.com/safe-browsing/v4/advisory"
 
@@ -232,7 +232,7 @@ private fun ResultContent(
     WarningsCard(warnings = result.warnings)
 
     Text(
-        text = "Zkontrolováno: ${formatTimestamp(result.timestamp)}",
+        text = "Zkontrolováno: ${formatScanTimestamp(result.timestamp)}",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
@@ -294,7 +294,11 @@ private fun ResultContent(
                 modifier = Modifier.size(18.dp)
             )
             Spacer(Modifier.width(8.dp))
-            Text("Kopírovat")
+            Text(
+                text = "Kopírovat",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         OutlinedButton(
             onClick = { onShareLink(result.fullUrl) },
@@ -306,7 +310,11 @@ private fun ResultContent(
                 modifier = Modifier.size(18.dp)
             )
             Spacer(Modifier.width(8.dp))
-            Text("Sdílet")
+            Text(
+                text = "Sdílet",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 
@@ -908,10 +916,6 @@ private fun highlightDomain(
     }
 }
 
-private fun formatTimestamp(timestamp: Long): String =
-    SimpleDateFormat("d. M. yyyy HH:mm", Locale.forLanguageTag("cs-CZ"))
-        .format(Date(timestamp))
-
 // Ukázková data pro náhledy v Android Studiu
 private val previewWithWarnings = ScanResult(
     fullUrl = "http://bit.ly/3xYzAbc?utm_source=qr",
@@ -1112,6 +1116,30 @@ private fun SafeBrowsingConsentDialogPreview() {
         SafeBrowsingConsentDialog(
             onConfirm = {},
             onDismiss = {}
+        )
+    }
+}
+
+@Preview(
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    name = "Tmavý režim – s upozorněními"
+)
+@Composable
+private fun ResultScreenDarkPreview() {
+    QRGuardTheme {
+        ResultScreen(
+            uiState = ScanUiState.Success(previewWithWarnings),
+            onlineChecksEnabled = true,
+            safeBrowsingConsentGranted = false,
+            onBack = {},
+            onOpenInBrowser = {},
+            onCopyLink = {},
+            onShareLink = {},
+            onSave = {},
+            onExpandShortLink = {},
+            onCheckSafeBrowsing = {},
+            onGrantConsentAndCheckSafeBrowsing = {}
         )
     }
 }

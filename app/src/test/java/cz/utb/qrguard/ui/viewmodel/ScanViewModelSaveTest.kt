@@ -90,4 +90,35 @@ class ScanViewModelSaveTest {
 
         assertEquals(0, history.saveCalls)
     }
+
+    @Test
+    fun `smazani cele historie resetuje priznak ulozeni`() {
+        viewModel.onQrCodeScanned("https://www.utb.cz/")
+        viewModel.saveCurrentResult()
+
+        viewModel.onHistoryCleared()
+
+        assertFalse(successState.isSaved)
+    }
+
+    @Test
+    fun `smazani zobrazeného zaznamu z historie umozni znovu ulozit`() {
+        val saved = ScanResult(id = 7, fullUrl = "https://www.utb.cz/", domain = "www.utb.cz", warnings = emptyList())
+        viewModel.showSavedResult(saved)
+
+        viewModel.onHistoryItemDeleted(saved)
+
+        assertFalse(successState.isSaved)
+    }
+
+    @Test
+    fun `obnoveni smazaneho zaznamu vrati priznak ulozeni`() {
+        val saved = ScanResult(id = 7, fullUrl = "https://www.utb.cz/", domain = "www.utb.cz", warnings = emptyList())
+        viewModel.showSavedResult(saved)
+        viewModel.onHistoryItemDeleted(saved)
+
+        viewModel.onHistoryItemRestored(saved)
+
+        assertTrue(successState.isSaved)
+    }
 }
