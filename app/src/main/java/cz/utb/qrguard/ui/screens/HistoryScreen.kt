@@ -14,9 +14,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -34,10 +34,8 @@ import androidx.compose.ui.unit.dp
 import cz.utb.qrguard.model.ScanResult
 import cz.utb.qrguard.model.WarningType
 import cz.utb.qrguard.ui.theme.QRGuardTheme
+import cz.utb.qrguard.ui.util.formatScanTimestamp
 import cz.utb.qrguard.ui.viewmodel.HistoryUiState
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 // Obrazovka Historie – seznam uložených kontrol, nejnovější nahoře.
 // Sama nic nenačítá ani nemaže, jen zobrazí stav a ohlásí události.
@@ -105,7 +103,7 @@ private fun EmptyHistory() {
             style = MaterialTheme.typography.titleMedium
         )
         Text(
-            text = "Kontrolu uložíš tlačítkem „Uložit do historie“ na obrazovce Výsledek.",
+            text = "Kontrolu uložíte tlačítkem „Uložit do historie“ na obrazovce Výsledek.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -147,7 +145,7 @@ private fun HistoryItem(
                 )
                 WarningSummary(warningCount = result.warnings.size)
                 Text(
-                    text = formatHistoryTimestamp(result.timestamp),
+                    text = formatScanTimestamp(result.timestamp),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -168,10 +166,10 @@ private fun WarningSummary(warningCount: Int) {
     val hasWarnings = warningCount > 0
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
-            imageVector = if (hasWarnings) Icons.Filled.Warning else Icons.Filled.CheckCircle,
+            imageVector = if (hasWarnings) Icons.Filled.Warning else Icons.Filled.Info,
             contentDescription = null,
             modifier = Modifier.size(16.dp),
-            tint = if (hasWarnings) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+            tint = if (hasWarnings) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.width(4.dp))
         Text(
@@ -184,10 +182,6 @@ private fun WarningSummary(warningCount: Int) {
 // „Upozornění“ má v češtině stejný tvar pro všechna čísla, stačí rozlišit nulu.
 private fun warningCountLabel(count: Int): String =
     if (count == 0) "Bez upozornění" else "Upozornění: $count"
-
-private fun formatHistoryTimestamp(timestamp: Long): String =
-    SimpleDateFormat("d. M. yyyy HH:mm", Locale.forLanguageTag("cs-CZ"))
-        .format(Date(timestamp))
 
 @Preview(showBackground = true)
 @Composable

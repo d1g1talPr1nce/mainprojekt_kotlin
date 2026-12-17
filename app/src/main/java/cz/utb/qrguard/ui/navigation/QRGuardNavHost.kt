@@ -171,8 +171,10 @@ fun QRGuardApp(navController: NavHostController = rememberNavController()) {
                     },
                     onDelete = { result ->
                         historyViewModel.delete(result)
+                        scanViewModel.onHistoryItemDeleted(result)
                         showMessageWithUndo("Kontrola ${result.domain} smazána.") {
                             historyViewModel.restore(result)
+                            scanViewModel.onHistoryItemRestored(result)
                         }
                     }
                 )
@@ -188,6 +190,7 @@ fun QRGuardApp(navController: NavHostController = rememberNavController()) {
                     },
                     onClearHistory = {
                         settingsViewModel.clearAllHistory {
+                            scanViewModel.onHistoryCleared()
                             showMessage("Celá historie byla smazána.")
                         }
                     }
